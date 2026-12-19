@@ -18,7 +18,8 @@
 [hidden]{display:none!important}
 html,body{height:100%;margin:0}
 body{background:var(--bg);color:var(--ink);font:16px/1.4 -apple-system,"Hiragino Sans","Noto Sans JP",system-ui,sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);-webkit-user-select:none;user-select:none}
-button{touch-action:manipulation;font:inherit;color:inherit;cursor:pointer}
+html,body,.pad,.quick,button{touch-action:manipulation}
+button{font:inherit;color:inherit;cursor:pointer}
 .app{height:100%;max-width:480px;margin:0 auto;display:flex;flex-direction:column;gap:10px;padding:10px 14px 12px}
 .top{display:flex;gap:8px}
 .tabs{flex:1;display:grid;grid-template-columns:1fr 1fr;background:var(--sf);border-radius:14px;padding:4px}
@@ -88,7 +89,7 @@ button{touch-action:manipulation;font:inherit;color:inherit;cursor:pointer}
     <button class="k" data-k="1">1</button><button class="k" data-k="2">2</button><button class="k" data-k="3">3</button>
     <button class="k" data-k="." id="dot">.</button><button class="k" data-k="0">0</button><button class="k" data-k="b" aria-label="1文字消す">⌫</button>
   </div>
-  <div class="note"><span id="ready" role="status">オフライン準備中…</span><br>概算です。実際のレートとは異なります。</div>
+  <div class="note"><span id="ready" role="status">オフライン準備中…</span> · v4<br>概算です。実際のレートとは異なります。</div>
 </main>
 
 <section class="sheet" id="sheet" hidden>
@@ -174,6 +175,35 @@ function key(k){
   }
   render();
 }
+// Safari のダブルタップ拡大を抑え、1回のタップにつき1回だけ click を送る。
+// 設定入力のフォーカス移動、スクロール、複数指操作はブラウザに任せる。
+var tap=null;
+document.addEventListener('touchstart',function(e){
+  tap=null;
+  if(e.touches.length!==1 || e.target.closest('#sheet'))return;
+  var button=e.target.closest('button');
+  if(!button || button.disabled)return;
+  var t=e.touches[0];
+  tap={button:button,x:t.clientX,y:t.clientY,id:t.identifier};
+},{passive:true});
+document.addEventListener('touchmove',function(e){
+  if(!tap)return;
+  var t=e.touches[0];
+  if(e.touches.length!==1 || Math.hypot(t.clientX-tap.x,t.clientY-tap.y)>12)tap=null;
+},{passive:true});
+document.addEventListener('touchcancel',function(){tap=null});
+document.addEventListener('touchend',function(e){
+  var start=tap;
+  tap=null;
+  if(!start || e.touches.length || !e.cancelable || e.defaultPrevented)return;
+  var t=e.changedTouches[0];
+  if(t.identifier!==start.id || !start.button.contains(document.elementFromPoint(t.clientX,t.clientY)))return;
+  e.preventDefault();
+  start.button.click();
+},{passive:false});
+document.addEventListener('dblclick',function(e){
+  if(e.target.closest('button'))e.preventDefault();
+});
 document.addEventListener('click',function(e){
   var b=e.target.closest('button');if(!b)return;
   if(b.dataset.k!==undefined)key(b.dataset.k);

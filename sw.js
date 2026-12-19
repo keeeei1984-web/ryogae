@@ -1,5 +1,5 @@
 // 更新版を公開するときは VERSION を上げてください
-const VERSION = 'v3';
+const VERSION = 'v4';
 const PREFIX = 'fx-' + self.registration.scope + '-';
 const CACHE = PREFIX + VERSION;
 const ASSETS = ['./', './sw.js', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
