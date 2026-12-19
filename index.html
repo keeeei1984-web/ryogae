@@ -35,7 +35,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .swap{min-height:44px;align-self:center;border:0;background:var(--sun);color:#12142B;border-radius:999px;padding:6px 18px;font-weight:700;font-size:14px;margin:2px 0}
 .meta{font-size:12px;opacity:.82;text-align:right;line-height:1.5}
 .quick{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
-.q{border:0;border-radius:12px;background:var(--sf);padding:11px 0;font-weight:700;font-size:16px}
+.q{min-width:0;border:0;border-radius:12px;background:var(--sf);padding:11px 0;font-weight:700;font-size:clamp(13px,4vw,16px)}
 .q.c{color:var(--mute)}
 .pad{flex:1;min-height:0;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(4,1fr);gap:8px}
 .k{border:0;border-radius:16px;background:var(--sf);font-size:28px;font-weight:600;min-height:48px}
@@ -80,16 +80,16 @@ button{font:inherit;color:inherit;cursor:pointer}
   </section>
 
   <div class="quick" id="quick">
-    <button class="q" data-q="10">10</button><button class="q" data-q="50">50</button><button class="q" data-q="100">100</button><button class="q" data-q="200">200</button><button class="q" data-q="500">500</button><button class="q c" data-k="c">C</button>
+    <button class="q" data-q="10">+10</button><button class="q" data-q="50">+50</button><button class="q" data-q="100">+100</button><button class="q" data-q="200">+200</button><button class="q" data-q="500">+500</button><button class="q c" data-k="c">C</button>
   </div>
 
   <div class="pad" id="pad">
     <button class="k" data-k="7">7</button><button class="k" data-k="8">8</button><button class="k" data-k="9">9</button>
     <button class="k" data-k="4">4</button><button class="k" data-k="5">5</button><button class="k" data-k="6">6</button>
     <button class="k" data-k="1">1</button><button class="k" data-k="2">2</button><button class="k" data-k="3">3</button>
-    <button class="k" data-k="." id="dot">.</button><button class="k" data-k="0">0</button><button class="k" data-k="b" aria-label="1文字消す">⌫</button>
+    <button class="k" data-k="." id="dot">.</button><button class="k" data-k="0">0</button><button class="k" data-k="b" aria-label="直前の入力を取り消す">⌫</button>
   </div>
-  <div class="note"><span id="ready" role="status">オフライン準備中…</span> · v4<br>概算です。実際のレートとは異なります。</div>
+  <div class="note"><span id="ready" role="status">オフライン準備中…</span> · v5<br>概算です。実際のレートとは異なります。</div>
 </main>
 
 <section class="sheet" id="sheet" hidden>
@@ -121,7 +121,22 @@ button{font:inherit;color:inherit;cursor:pointer}
 var $=function(s){return document.querySelector(s)};
 var KEY='fx_state_v1';
 var S={tab:'MAD',rev:false,rates:{MAD:16,EUR:165},upd:{MAD:null,EUR:null},fee:0,onboarded:false};
-var buf='';
+// クイック金額までの合計と、テンキーで編集中の金額を分ける。
+var buf='', subtotal=0n, steps=[];
+function total(){return subtotal+cents(buf)}
+function amountText(){
+  if(!subtotal)return buf;
+  var value=total();
+  var digits=buf.includes('.')?buf.split('.')[1].length:-1;
+  if(subtotal%100n)digits=2;
+  return String(value/100n)+(digits<0?'':'.'+String(value%100n).padStart(2,'0').slice(0,digits));
+}
+function addQuick(amount){
+  steps.push({subtotal,buf});
+  subtotal=total()+cents(amount);
+  buf='';
+  render();
+}
 try{var o=JSON.parse(localStorage.getItem(KEY));if(o){S=Object.assign(S,o);S.rates=Object.assign({MAD:16,EUR:165},o.rates);S.upd=Object.assign({MAD:null,EUR:null},o.upd)}}catch(e){}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 
@@ -142,7 +157,7 @@ function calc(){
   var [r,d]=fraction(S.rates[S.tab]);
   var [f,g]=fraction(S.fee);
   var n=r*(100n*g+f), den=d*g*100n;
-  var c=cents(buf);
+  var c=total();
   if(!S.rev){return comma(half(c*n,100n*den).toString())}
   var s=half(c*den,n).toString();
   while(s.length<3)s='0'+s;
@@ -153,7 +168,7 @@ function render(){
   var cur=S.tab;
   $('#ca').textContent=S.rev?'JPY':cur;
   $('#cb').textContent=S.rev?cur:'JPY';
-  $('#amt').textContent=fmtIn(buf);
+  $('#amt').textContent=fmtIn(amountText());
   $('#res').textContent=calc();
   fit($('#amt'),30,16);fit($('#res'),56,20);
   document.querySelectorAll('.tab').forEach(function(t){t.setAttribute('aria-selected',t.dataset.tab===cur)});
@@ -164,8 +179,11 @@ function render(){
   $('#meta').style.whiteSpace='pre-line';$('#meta').textContent=m;
 }
 function key(k){
-  if(k==='b')buf=buf.slice(0,-1);
-  else if(k==='c')buf='';
+  if(k==='b'){
+    if(buf)buf=buf.slice(0,-1);
+    else if(steps.length)({subtotal,buf}=steps.pop());
+  }
+  else if(k==='c'){buf='';subtotal=0n;steps=[]}
   else if(k==='.'){if(S.rev||buf.indexOf('.')>=0)return;buf=(buf||'0')+'.'}
   else{
     var p=buf.split('.');
@@ -207,10 +225,10 @@ document.addEventListener('dblclick',function(e){
 document.addEventListener('click',function(e){
   var b=e.target.closest('button');if(!b)return;
   if(b.dataset.k!==undefined)key(b.dataset.k);
-  else if(b.dataset.q){buf=b.dataset.q;render()}
+  else if(b.dataset.q){addQuick(b.dataset.q)}
   else if(b.dataset.tab){S.tab=b.dataset.tab;save();render()}
 });
-$('#swap').onclick=function(){buf=calc().replace(/,/g,'');S.rev=!S.rev;save();render()};
+$('#swap').onclick=function(){buf=calc().replace(/,/g,'');subtotal=0n;steps=[];S.rev=!S.rev;save();render()};
 
 function fillSettings(){
   $('#rMAD').value=S.rates.MAD;$('#rEUR').value=S.rates.EUR;$('#fee').value=S.fee;
